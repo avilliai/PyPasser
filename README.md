@@ -63,6 +63,209 @@ patchright install chromium
 
 ---
 
+## Turnstile HTTP API Service (`api_service.py`)
+
+本仓库内置了基于 FastAPI 的 Cloudflare Turnstile HTTP API 服务（[api_service.py](api_service.py)），支持一键部署与一键启动，默认监听 `http://127.0.0.1:5073`（并发上限为 2，交互式文档位于 `/docs`）。
+
+### 1. 一键部署
+
+脚本会自动检测 Python 3.9+、创建 `.venv` 虚拟环境、安装 `PyPasser` 与 API 依赖（`fastapi`、`uvicorn`、`patchright`）并下载 Patchright Chromium 浏览器：
+
+**Windows：**
+
+```powershell
+# 双击运行 deploy.bat，或在终端执行：
+.\deploy.bat
+```
+
+**Linux / macOS：**
+
+```bash
+chmod +x deploy.sh start.sh
+./deploy.sh
+```
+
+> Linux 服务器如缺少 Chromium 系统共享库且脚本未自动使用 sudo 安装，请手动执行：
+> `sudo .venv/bin/python -m patchright install-deps chromium`
+
+### 2. 一键启动
+
+**Windows：**
+
+```powershell
+# 默认启动（127.0.0.1:5073，有头模式）
+.\start.bat
+
+# 自定义监听地址、端口与无头模式
+.\start.bat --host 0.0.0.0 --port 5073 --headless
+```
+
+**Linux / macOS：**
+
+```bash
+# 默认启动（127.0.0.1:5073，有头模式）
+./start.sh
+
+# 自定义监听地址、端口与无头模式
+./start.sh --host 0.0.0.0 --port 5073 --headless
+
+# 也支持通过环境变量传参
+HOST=0.0.0.0 PORT=8000 HEADLESS=1 ./start.sh
+```
+
+| 参数 | 环境变量 | 默认值 | 说明 |
+|---|---|---|---|
+| `--host` | `HOST` | `127.0.0.1` | 服务监听地址（对外访问可设为 `0.0.0.0`） |
+| `--port` | `PORT` | `5073` | 服务监听端口 |
+| `--headless` | `HEADLESS=1` / `true` | `false` | 启用浏览器无头模式（Linux 无桌面环境建议开启或配合 `xvfb-run`） |
+
+### 3. API 接口说明
+
+#### ① 健康检查：`GET /`
+
+查询服务运行状态及当前无头模式配置。
+
+```json
+{
+  "service": "PyPasser Turnstile API",
+  "status": "ok",
+  "headless": false
+}
+```
+
+#### ② 创建任务：`GET /turnstile`
+
+提交一个异步 Turnstile 任务，立即返回 `taskId`。
+
+| Query 参数 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `url` | `string` | 是 | 目标页面的完整 URL（例如 `https://example.com/login`） |
+| `sitekey` | `string` | 是 | 页面上的 Turnstile `data-sitekey` |
+| `action` | `string` | 否 | 可选的 Turnstile `data-action` |
+| `cdata` | `string` | 否 | 可选的 Turnstile `data-cdata` |
+
+返回示例：
+
+```json
+{
+  "errorId": 0,
+  "taskId": "550e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+#### ③ 查询结果：`GET /result`
+
+根据 `taskId` 轮询任务执行状态与结果。
+
+| Query 参数 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `id` | `string` | 是 | `/turnstile` 返回的 `taskId` |
+
+返回示例：
+
+- **处理中**：
+  ```json
+  {
+    "status": "processing"
+  }
+  ```
+- **成功**：
+  ```json
+  {
+    "errorId": 0,
+    "status": "ready",
+    "solution": {
+      "token": "<turnstile-response-token>"
+    }
+  }
+  ```
+- **失败**：
+  ```json
+  {
+    "errorId": 1,
+    "status": "failed",
+    "errorDescription": "PyPasser could not solve Turnstile"
+  }
+  ```
+- **无效 Task ID**：
+  ```json
+  {
+    "errorId": 1,
+    "errorDescription": "Invalid task ID"
+  }
+  ```
+
+### 4. API 调用示例
+
+#### cURL
+
+```bash
+# 1. 健康检查
+curl "http://127.0.0.1:5073/"
+
+# 2. 创建任务（注意对 url 等参数进行 URL 编码）
+curl -G "http://127.0.0.1:5073/turnstile" \
+  --data-urlencode "url=https://example.com/login" \
+  --data-urlencode "sitekey=0x4AAAAAAAxxxxxxxxxxxxxx"
+
+# 3. 轮询结果（将 <TASK_ID> 替换为上一步返回的 taskId）
+curl "http://127.0.0.1:5073/result?id=<TASK_ID>"
+```
+
+#### Python (`httpx`)
+
+```python
+import time
+import httpx
+
+API_BASE = "http://127.0.0.1:5073"
+
+
+def get_turnstile_token(
+    url: str,
+    sitekey: str,
+    action: str | None = None,
+    cdata: str | None = None,
+    poll_interval: float = 1.5,
+    timeout: float = 120.0,
+) -> str:
+    params = {"url": url, "sitekey": sitekey}
+    if action:
+        params["action"] = action
+    if cdata:
+        params["cdata"] = cdata
+
+    with httpx.Client(timeout=30.0) as client:
+        # 1. 提交任务
+        create_resp = client.get(f"{API_BASE}/turnstile", params=params).json()
+        if create_resp.get("errorId") != 0:
+            raise RuntimeError(f"Create task failed: {create_resp}")
+        task_id = create_resp["taskId"]
+
+        # 2. 轮询任务结果
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            res = client.get(f"{API_BASE}/result", params={"id": task_id}).json()
+            status = res.get("status")
+            if status == "ready":
+                return res["solution"]["token"]
+            if status == "failed" or res.get("errorId") == 1:
+                raise RuntimeError(res.get("errorDescription", "Task failed"))
+            time.sleep(poll_interval)
+
+    raise TimeoutError(f"Timed out waiting for task {task_id}")
+
+
+if __name__ == "__main__":
+    token = get_turnstile_token(
+        url="https://example.com/login",
+        sitekey="0x4AAAAAAAxxxxxxxxxxxxxx",
+    )
+    print("Token:", token)
+```
+
+---
+
 ## Quick Examples
 
 ### 1. Pure HTTP Solving (No Browser)
