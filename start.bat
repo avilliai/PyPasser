@@ -20,8 +20,8 @@ if /i "%HEADLESS%"=="true" set "EXTRA_ARGS=%EXTRA_ARGS% --headless"
 echo ==================================================
 echo   PyPasser Turnstile API - Starting Service
 echo ==================================================
-echo [INFO] Default endpoint: http://127.0.0.1:5073
-echo [INFO] Interactive docs: http://127.0.0.1:5073/docs
+echo [INFO] Default endpoint: http://127.0.0.1:5072
+echo [INFO] Interactive docs: http://127.0.0.1:5072/docs
 echo [INFO] Press Ctrl+C to stop.
 echo.
 

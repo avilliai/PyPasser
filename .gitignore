@@ -103,6 +103,10 @@ celerybeat.pid
 
 # Environments
 .env
+.env.*
+!.env.example
+*.private.bat
+*.private.sh
 .venv
 env/
 venv/

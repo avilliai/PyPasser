@@ -65,7 +65,7 @@ patchright install chromium
 
 ## Turnstile HTTP API Service (`api_service.py`)
 
-本仓库内置了基于 FastAPI 的 Cloudflare Turnstile HTTP API 服务（[api_service.py](api_service.py)），支持一键部署与一键启动，默认监听 `http://127.0.0.1:5073`（并发上限为 2，交互式文档位于 `/docs`）。
+本仓库内置了基于 FastAPI 的 Cloudflare Turnstile HTTP API 服务（[api_service.py](api_service.py)），支持一键部署与一键启动，默认监听 `http://127.0.0.1:5072`（并发上限为 2，交互式文档位于 `/docs`）。
 
 ### 1. 一键部署
 
@@ -93,21 +93,21 @@ chmod +x deploy.sh start.sh
 **Windows：**
 
 ```powershell
-# 默认启动（127.0.0.1:5073，有头模式）
+# 默认启动（127.0.0.1:5072，有头模式）
 .\start.bat
 
 # 自定义监听地址、端口与无头模式
-.\start.bat --host 0.0.0.0 --port 5073 --headless
+.\start.bat --host 0.0.0.0 --port 5072 --headless
 ```
 
 **Linux / macOS：**
 
 ```bash
-# 默认启动（127.0.0.1:5073，有头模式）
+# 默认启动（127.0.0.1:5072，有头模式）
 ./start.sh
 
 # 自定义监听地址、端口与无头模式
-./start.sh --host 0.0.0.0 --port 5073 --headless
+./start.sh --host 0.0.0.0 --port 5072 --headless
 
 # 也支持通过环境变量传参
 HOST=0.0.0.0 PORT=8000 HEADLESS=1 ./start.sh
@@ -116,8 +116,27 @@ HOST=0.0.0.0 PORT=8000 HEADLESS=1 ./start.sh
 | 参数 | 环境变量 | 默认值 | 说明 |
 |---|---|---|---|
 | `--host` | `HOST` | `127.0.0.1` | 服务监听地址（对外访问可设为 `0.0.0.0`） |
-| `--port` | `PORT` | `5073` | 服务监听端口 |
+| `--port` | `PORT` | `5072` | 服务监听端口 |
 | `--headless` | `HEADLESS=1` / `true` | `false` | 启用浏览器无头模式（Linux 无桌面环境建议开启或配合 `xvfb-run`） |
+
+#### 配合 Cloudflare Tunnel 启动（不写入明文 Token）
+
+如需同时启动本地 API 服务与 Cloudflare Tunnel，可将 [.env.example](.env.example) 复制为本地 `.env`（已被 `.gitignore` 忽略），填入自己的 `CF_TOKEN` 后运行：
+
+```powershell
+# Windows
+copy .env.example .env
+# 编辑 .env 填入 CF_TOKEN 后启动：
+.\start-tunnel.bat
+```
+
+```bash
+# Linux / macOS
+cp .env.example .env
+# 编辑 .env 填入 CF_TOKEN 后启动：
+chmod +x start-tunnel.sh
+./start-tunnel.sh
+```
 
 ### 3. API 接口说明
 
@@ -201,15 +220,15 @@ HOST=0.0.0.0 PORT=8000 HEADLESS=1 ./start.sh
 
 ```bash
 # 1. 健康检查
-curl "http://127.0.0.1:5073/"
+curl "http://127.0.0.1:5072/"
 
 # 2. 创建任务（注意对 url 等参数进行 URL 编码）
-curl -G "http://127.0.0.1:5073/turnstile" \
+curl -G "http://127.0.0.1:5072/turnstile" \
   --data-urlencode "url=https://example.com/login" \
   --data-urlencode "sitekey=0x4AAAAAAAxxxxxxxxxxxxxx"
 
 # 3. 轮询结果（将 <TASK_ID> 替换为上一步返回的 taskId）
-curl "http://127.0.0.1:5073/result?id=<TASK_ID>"
+curl "http://127.0.0.1:5072/result?id=<TASK_ID>"
 ```
 
 #### Python (`httpx`)
@@ -218,7 +237,7 @@ curl "http://127.0.0.1:5073/result?id=<TASK_ID>"
 import time
 import httpx
 
-API_BASE = "http://127.0.0.1:5073"
+API_BASE = "http://127.0.0.1:5072"
 
 
 def get_turnstile_token(

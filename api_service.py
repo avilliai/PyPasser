@@ -71,7 +71,7 @@ if __name__ == "__main__":
     import uvicorn
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=5073)
+    parser.add_argument("--port", type=int, default=5072)
     parser.add_argument("--headless", action="store_true")
     args = parser.parse_args()
     headless = args.headless
