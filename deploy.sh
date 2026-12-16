@@ -25,29 +25,29 @@ if [[ -z "$PYTHON_CMD" ]]; then
   exit 1
 fi
 
-echo "[1/4] Using Python: $("$PYTHON_CMD" --version)"
+echo "[1/5] Using Python: $("$PYTHON_CMD" --version)"
 
 # 2. Create virtual environment
 VENV_DIR="$SCRIPT_DIR/.venv"
 VENV_PY="$VENV_DIR/bin/python"
 if [[ ! -x "$VENV_PY" ]]; then
-  echo "[2/4] Creating virtual environment at .venv ..."
+  echo "[2/5] Creating virtual environment at .venv ..."
   if ! "$PYTHON_CMD" -m venv "$VENV_DIR"; then
     echo "[ERROR] Failed to create virtual environment." >&2
     echo "        On Debian/Ubuntu, try: sudo apt-get update && sudo apt-get install -y python3-venv" >&2
     exit 1
   fi
 else
-  echo "[2/4] Virtual environment already exists at .venv, reusing it."
+  echo "[2/5] Virtual environment already exists at .venv, reusing it."
 fi
 
-# 3. Install PyPasser and API dependencies
-echo "[3/4] Installing PyPasser and API dependencies ..."
+# 3. Install PyPasser (with vision extra required on import) and API dependencies
+echo "[3/5] Installing PyPasser and API dependencies ..."
 "$VENV_PY" -m pip install --upgrade pip
-"$VENV_PY" -m pip install -e . "fastapi>=0.115" "uvicorn>=0.30" "patchright>=1.40"
+"$VENV_PY" -m pip install -e ".[vision]" "fastapi>=0.115" "uvicorn>=0.30" "patchright>=1.40"
 
 # 4. Install Patchright Chromium browser (and Linux system deps if permitted)
-echo "[4/4] Installing Patchright Chromium browser ..."
+echo "[4/5] Installing Patchright Chromium browser ..."
 "$VENV_PY" -m patchright install chromium
 
 if [[ "$(uname -s)" == "Linux" ]]; then
@@ -62,6 +62,10 @@ if [[ "$(uname -s)" == "Linux" ]]; then
     echo "       If Chromium fails to start, run: sudo .venv/bin/python -m patchright install-deps chromium"
   fi
 fi
+
+# 5. Verify API service imports cleanly
+echo "[5/5] Verifying API service imports ..."
+"$VENV_PY" -c "import api_service"
 
 echo
 echo "=================================================="

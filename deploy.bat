@@ -34,42 +34,50 @@ if not defined PYTHON_CMD (
     goto :fail
 )
 
-echo [1/4] Using Python:
+echo [1/5] Using Python:
 %PYTHON_CMD% --version
 
 REM 2. Create virtual environment
 set "VENV_DIR=%~dp0.venv"
 set "VENV_PY=%VENV_DIR%\Scripts\python.exe"
 if not exist "%VENV_PY%" (
-    echo [2/4] Creating virtual environment at .venv ...
+    echo [2/5] Creating virtual environment at .venv ...
     %PYTHON_CMD% -m venv "%VENV_DIR%"
     if errorlevel 1 (
         echo [ERROR] Failed to create virtual environment.
         goto :fail
     )
 ) else (
-    echo [2/4] Virtual environment already exists at .venv, reusing it.
+    echo [2/5] Virtual environment already exists at .venv, reusing it.
 )
 
-REM 3. Install PyPasser and API dependencies
-echo [3/4] Installing PyPasser and API dependencies ...
+REM 3. Install PyPasser (with vision extra required on import) and API dependencies
+echo [3/5] Installing PyPasser and API dependencies ...
 "%VENV_PY%" -m pip install --upgrade pip
 if errorlevel 1 (
     echo [ERROR] Failed to upgrade pip.
     goto :fail
 )
 
-"%VENV_PY%" -m pip install -e . "fastapi>=0.115" "uvicorn>=0.30" "patchright>=1.40"
+"%VENV_PY%" -m pip install -e ".[vision]" "fastapi>=0.115" "uvicorn>=0.30" "patchright>=1.40"
 if errorlevel 1 (
     echo [ERROR] Failed to install Python dependencies.
     goto :fail
 )
 
 REM 4. Install Patchright Chromium browser
-echo [4/4] Installing Patchright Chromium browser ...
+echo [4/5] Installing Patchright Chromium browser ...
 "%VENV_PY%" -m patchright install chromium
 if errorlevel 1 (
     echo [ERROR] Failed to install Patchright Chromium.
+    goto :fail
+)
+
+REM 5. Verify API service imports cleanly
+echo [5/5] Verifying API service imports ...
+"%VENV_PY%" -c "import api_service"
+if errorlevel 1 (
+    echo [ERROR] API service import check failed.
     goto :fail
 )
 

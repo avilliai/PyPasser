@@ -69,7 +69,7 @@ patchright install chromium
 
 ### 1. 一键部署
 
-脚本会自动检测 Python 3.9+、创建 `.venv` 虚拟环境、安装 `PyPasser` 与 API 依赖（`fastapi`、`uvicorn`、`patchright`）并下载 Patchright Chromium 浏览器：
+脚本会自动检测 Python 3.9+、创建 `.venv` 虚拟环境、安装 `PyPasser[vision]` 与 API 依赖（`fastapi`、`uvicorn`、`patchright`）并下载 Patchright Chromium 浏览器：
 
 **Windows：**
 
