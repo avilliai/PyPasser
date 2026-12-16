@@ -63,13 +63,13 @@ patchright install chromium
 
 ---
 
-## Turnstile HTTP API Service (`api_service.py`)
+## HTTP API Service (`api_service.py`)
 
-本仓库内置了基于 FastAPI 的 Cloudflare Turnstile HTTP API 服务（[api_service.py](api_service.py)），支持一键部署与一键启动，默认监听 `http://127.0.0.1:5072`（并发上限为 2，交互式文档位于 `/docs`）。
+本仓库内置了基于 FastAPI 的完整 PyPasser HTTP API 服务（[api_service.py](api_service.py)），涵盖 PyPasser 全部 8 种验证码与反爬验证能力，支持一键部署与一键启动，默认监听 `http://127.0.0.1:5072`（浏览器任务默认并发 2、纯 HTTP 任务默认并发 10，交互式文档位于 `/docs`）。
 
 ### 1. 一键部署
 
-脚本会自动检测 Python 3.9+、创建 `.venv` 虚拟环境、安装 `PyPasser[vision]` 与 API 依赖（`fastapi`、`uvicorn`、`patchright`）并下载 Patchright Chromium 浏览器：
+脚本会自动检测 Python 3.9+、创建 `.venv` 虚拟环境、安装 `PyPasser[vision,speech]` 与 API 依赖（`fastapi`、`uvicorn`、`patchright`，Python 3.13+ 自动补齐 `audioop-lts`）并下载 Patchright Chromium 浏览器：
 
 **Windows：**
 
@@ -81,7 +81,7 @@ patchright install chromium
 **Linux / macOS：**
 
 ```bash
-chmod +x deploy.sh start.sh
+chmod +x deploy.sh start.sh start-tunnel.sh
 ./deploy.sh
 ```
 
@@ -118,6 +118,8 @@ HOST=0.0.0.0 PORT=8000 HEADLESS=1 ./start.sh
 | `--host` | `HOST` | `127.0.0.1` | 服务监听地址（对外访问可设为 `0.0.0.0`） |
 | `--port` | `PORT` | `5072` | 服务监听端口 |
 | `--headless` | `HEADLESS=1` / `true` | `false` | 启用浏览器无头模式（Linux 无桌面环境建议开启或配合 `xvfb-run`） |
+| `--browser-concurrency` | — | `2` | 浏览器类任务最大并发数（Turnstile / reCAPTCHA V2 / Cloudflare 5 秒盾） |
+| `--http-concurrency` | — | `10` | 纯 HTTP 类任务最大并发数（reCAPTCHA V3 / GeeTest V4 / Lemin / ARCaptcha / ArvanCloud） |
 
 #### 配合 Cloudflare Tunnel 启动（不写入明文 Token）
 
@@ -138,49 +140,29 @@ chmod +x start-tunnel.sh
 ./start-tunnel.sh
 ```
 
-### 3. API 接口说明
+### 3. API 接口总览
 
-#### ① 健康检查：`GET /`
+所有任务接口采用统一的**异步提交 + 轮询**模式：调用任务接口立即返回 `{"errorId": 0, "taskId": "..."}`，再用 `GET /result?id=<taskId>` 轮询结果。
 
-查询服务运行状态及当前无头模式配置。
+| 端点 | 类型 | 必填 Query 参数 | 可选 Query 参数 | `solution` 返回字段 |
+|---|---|---|---|---|
+| `GET /` | 健康检查 | — | — | 返回 `service`、`status`、`headless`、`endpoints` |
+| `GET /turnstile` | 浏览器 | `url`, `sitekey` | `action`, `cdata`, `proxy`, `attempts`(5), `timeout`(90) | `token`（如有还含 `cookies`, `user_agent`） |
+| `GET /recaptcha/v3` | 纯 HTTP / 浏览器 | `anchor_url` 或 `url`（二选一） | `proxy`, `timeout`(20) | `token` |
+| `GET /recaptcha/v2` | 浏览器 + 语音 | `url` | `sitekey`, `proxy`, `play`(true), `attempts`(3), `timeout`(10) | `token` |
+| `GET /geetest/v4` | 纯 HTTP（语音回退） | `captcha_id` | `risk_type`("auto"), `proxy`, `timeout`(20), `lang`("en"), `attempts`(3) | `token`（JSON 字符串）, `seccode`（解析后的对象） |
+| `GET /lemin` | 纯 HTTP + CV | `captcha_id`, `domain` | `proxy`, `timeout`(20), `attempts`(3), `jitter`(3.0) | `token`（同 `pv_token`）, `pv_token`, `answer`, `challenge_id` |
+| `GET /arcaptcha` | 纯 HTTP + CV / 语音 | `site_key`, `domain` | `proxy`, `timeout`(20), `lang`("fa"), `attempts`(3) | `token` |
+| `GET /antibot/cloudflare` | 浏览器 | `url` | `proxy`, `attempts`(3), `timeout`(60) | `cookies`（含 `cf_clearance`）, `user_agent` |
+| `GET /antibot/arvancloud` | 纯 HTTP | `url` | `proxy`, `timeout`(30), `attempts`(3) | `cookies`（含 `__arcsjs`）, `user_agent` |
+| `GET /result` | 结果轮询 | `id`（`taskId`） | — | 见下方状态说明 |
 
-```json
-{
-  "service": "PyPasser Turnstile API",
-  "status": "ok",
-  "headless": false
-}
-```
+> **说明**：
+> - `GET /recaptcha/v2`：传 `sitekey` 时会自动拦截 `url` 并渲染干净的 `g-recaptcha` 组件；不传 `sitekey` 时直接访问目标 `url` 识别页面里的组件。
+> - `GET /antibot/cloudflare`：建议在**有头模式**（不加 `--headless`）下运行，并将返回的 `cookies` 与 `user_agent` 配对用于后续 HTTP 请求。
+> - 首次触发离线语音识别（如 reCAPTCHA V2 / GeeTest 语音 / ARCaptcha 语音）时，Vosk 会自动下载对应语言模型并缓存到本地。
 
-#### ② 创建任务：`GET /turnstile`
-
-提交一个异步 Turnstile 任务，立即返回 `taskId`。
-
-| Query 参数 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `url` | `string` | 是 | 目标页面的完整 URL（例如 `https://example.com/login`） |
-| `sitekey` | `string` | 是 | 页面上的 Turnstile `data-sitekey` |
-| `action` | `string` | 否 | 可选的 Turnstile `data-action` |
-| `cdata` | `string` | 否 | 可选的 Turnstile `data-cdata` |
-
-返回示例：
-
-```json
-{
-  "errorId": 0,
-  "taskId": "550e8400-e29b-41d4-a716-446655440000"
-}
-```
-
-#### ③ 查询结果：`GET /result`
-
-根据 `taskId` 轮询任务执行状态与结果。
-
-| Query 参数 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `id` | `string` | 是 | `/turnstile` 返回的 `taskId` |
-
-返回示例：
+#### 轮询接口：`GET /result?id=<taskId>`
 
 - **处理中**：
   ```json
@@ -188,13 +170,26 @@ chmod +x start-tunnel.sh
     "status": "processing"
   }
   ```
-- **成功**：
+- **成功（Token 类示例）**：
   ```json
   {
     "errorId": 0,
     "status": "ready",
     "solution": {
-      "token": "<turnstile-response-token>"
+      "token": "<response-token>"
+    }
+  }
+  ```
+- **成功（Cookie 类示例，如 `/antibot/cloudflare`、`/antibot/arvancloud`）**：
+  ```json
+  {
+    "errorId": 0,
+    "status": "ready",
+    "solution": {
+      "cookies": {
+        "cf_clearance": "..."
+      },
+      "user_agent": "Mozilla/5.0 ..."
     }
   }
   ```
@@ -219,19 +214,39 @@ chmod +x start-tunnel.sh
 #### cURL
 
 ```bash
-# 1. 健康检查
-curl "http://127.0.0.1:5072/"
+API_BASE="http://127.0.0.1:5072"
 
-# 2. 创建任务（注意对 url 等参数进行 URL 编码）
-curl -G "http://127.0.0.1:5072/turnstile" \
+# 1. 健康检查
+curl -s "$API_BASE/"
+
+# 2. Cloudflare Turnstile
+curl -sG "$API_BASE/turnstile" \
   --data-urlencode "url=https://example.com/login" \
   --data-urlencode "sitekey=0x4AAAAAAAxxxxxxxxxxxxxx"
 
-# 3. 轮询结果（将 <TASK_ID> 替换为上一步返回的 taskId）
-curl "http://127.0.0.1:5072/result?id=<TASK_ID>"
+# 3. reCAPTCHA V3（纯 HTTP 模式）
+curl -sG "$API_BASE/recaptcha/v3" \
+  --data-urlencode "anchor_url=https://www.google.com/recaptcha/api2/anchor?ar=1&k=..."
+
+# 4. GeeTest V4
+curl -sG "$API_BASE/geetest/v4" \
+  --data-urlencode "captcha_id=54088bb07d2df3c46b79f80300b0abbe" \
+  --data-urlencode "risk_type=auto"
+
+# 5. Lemin Cropped
+curl -sG "$API_BASE/lemin" \
+  --data-urlencode "captcha_id=CROPPED_xxx" \
+  --data-urlencode "domain=https://example.com"
+
+# 6. Cloudflare 5 秒盾（返回 cookies + user_agent）
+curl -sG "$API_BASE/antibot/cloudflare" \
+  --data-urlencode "url=https://protected-site.com"
+
+# 7. 轮询任意任务结果（替换 <TASK_ID>）
+curl -s "$API_BASE/result?id=<TASK_ID>"
 ```
 
-#### Python (`httpx`)
+#### Python (`httpx` 通用轮询函数)
 
 ```python
 import time
@@ -240,23 +255,15 @@ import httpx
 API_BASE = "http://127.0.0.1:5072"
 
 
-def get_turnstile_token(
-    url: str,
-    sitekey: str,
-    action: str | None = None,
-    cdata: str | None = None,
+def call_pypasser_api(
+    endpoint: str,
+    params: dict,
     poll_interval: float = 1.5,
     timeout: float = 120.0,
-) -> str:
-    params = {"url": url, "sitekey": sitekey}
-    if action:
-        params["action"] = action
-    if cdata:
-        params["cdata"] = cdata
-
+) -> dict:
     with httpx.Client(timeout=30.0) as client:
         # 1. 提交任务
-        create_resp = client.get(f"{API_BASE}/turnstile", params=params).json()
+        create_resp = client.get(f"{API_BASE}{endpoint}", params=params).json()
         if create_resp.get("errorId") != 0:
             raise RuntimeError(f"Create task failed: {create_resp}")
         task_id = create_resp["taskId"]
@@ -267,7 +274,7 @@ def get_turnstile_token(
             res = client.get(f"{API_BASE}/result", params={"id": task_id}).json()
             status = res.get("status")
             if status == "ready":
-                return res["solution"]["token"]
+                return res["solution"]
             if status == "failed" or res.get("errorId") == 1:
                 raise RuntimeError(res.get("errorDescription", "Task failed"))
             time.sleep(poll_interval)
@@ -276,11 +283,20 @@ def get_turnstile_token(
 
 
 if __name__ == "__main__":
-    token = get_turnstile_token(
-        url="https://example.com/login",
-        sitekey="0x4AAAAAAAxxxxxxxxxxxxxx",
+    # Turnstile
+    ts = call_pypasser_api(
+        "/turnstile",
+        {"url": "https://example.com/login", "sitekey": "0x4AAAAAAAxxxxxxxxxxxxxx"},
     )
-    print("Token:", token)
+    print("Turnstile token:", ts["token"])
+
+    # GeeTest V4
+    gt = call_pypasser_api("/geetest/v4", {"captcha_id": "54088bb07d2df3c46b79f80300b0abbe"})
+    print("GeeTest seccode:", gt["seccode"])
+
+    # Cloudflare Interstitial
+    cf = call_pypasser_api("/antibot/cloudflare", {"url": "https://protected-site.com"})
+    print("CF cookies:", cf["cookies"], "UA:", cf["user_agent"])
 ```
 
 ---

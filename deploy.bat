@@ -51,7 +51,7 @@ if not exist "%VENV_PY%" (
     echo [2/5] Virtual environment already exists at .venv, reusing it.
 )
 
-REM 3. Install PyPasser (with vision extra required on import) and API dependencies
+REM 3. Install PyPasser (with vision & speech extras) and API dependencies
 echo [3/5] Installing PyPasser and API dependencies ...
 "%VENV_PY%" -m pip install --upgrade pip
 if errorlevel 1 (
@@ -59,7 +59,7 @@ if errorlevel 1 (
     goto :fail
 )
 
-"%VENV_PY%" -m pip install -e ".[vision]" "fastapi>=0.115" "uvicorn>=0.30" "patchright>=1.40"
+"%VENV_PY%" -m pip install -e ".[vision,speech]" "fastapi>=0.115" "uvicorn>=0.30" "patchright>=1.40" "audioop-lts>=0.2; python_version>='3.13'"
 if errorlevel 1 (
     echo [ERROR] Failed to install Python dependencies.
     goto :fail
@@ -73,9 +73,9 @@ if errorlevel 1 (
     goto :fail
 )
 
-REM 5. Verify API service imports cleanly
+REM 5. Verify API service and speech dependencies import cleanly
 echo [5/5] Verifying API service imports ...
-"%VENV_PY%" -c "import api_service"
+"%VENV_PY%" -c "import api_service, vosk, pydub, imageio_ffmpeg"
 if errorlevel 1 (
     echo [ERROR] API service import check failed.
     goto :fail

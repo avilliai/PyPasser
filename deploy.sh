@@ -41,10 +41,10 @@ else
   echo "[2/5] Virtual environment already exists at .venv, reusing it."
 fi
 
-# 3. Install PyPasser (with vision extra required on import) and API dependencies
+# 3. Install PyPasser (with vision & speech extras) and API dependencies
 echo "[3/5] Installing PyPasser and API dependencies ..."
 "$VENV_PY" -m pip install --upgrade pip
-"$VENV_PY" -m pip install -e ".[vision]" "fastapi>=0.115" "uvicorn>=0.30" "patchright>=1.40"
+"$VENV_PY" -m pip install -e ".[vision,speech]" "fastapi>=0.115" "uvicorn>=0.30" "patchright>=1.40" "audioop-lts>=0.2; python_version>='3.13'"
 
 # 4. Install Patchright Chromium browser (and Linux system deps if permitted)
 echo "[4/5] Installing Patchright Chromium browser ..."
@@ -63,9 +63,9 @@ if [[ "$(uname -s)" == "Linux" ]]; then
   fi
 fi
 
-# 5. Verify API service imports cleanly
+# 5. Verify API service and speech dependencies import cleanly
 echo "[5/5] Verifying API service imports ..."
-"$VENV_PY" -c "import api_service"
+"$VENV_PY" -c "import api_service, vosk, pydub, imageio_ffmpeg"
 
 echo
 echo "=================================================="
